@@ -3,6 +3,7 @@ name: ngsolve-ci cell
 on:
   workflow_call:
     inputs:
+      only: {type: string, default: ''}
       cell: {type: string, required: true}
       os: {type: string, required: true}
       runs_on: {type: string, required: true}
@@ -20,6 +21,7 @@ env:
 jobs:
   netgen:
     name: netgen ${{ inputs.cell }}
+    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
     runs-on: ${{ inputs.runs_on }}
     timeout-minutes: 360
     steps:
@@ -151,6 +153,7 @@ jobs:
   ngsolve:
     name: ngsolve ${{ inputs.cell }}
     needs: netgen
+    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
     runs-on: ${{ inputs.runs_on }}
     timeout-minutes: 360
     steps:

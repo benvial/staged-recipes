@@ -6,13 +6,17 @@ name: ngsolve-ci
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'space-separated cell names to run (empty: all)'
+        default: ''
   push:
     branches:
       - ngsolve-ci
 
 concurrency:
   group: ngsolve-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   cell:
@@ -37,6 +41,7 @@ jobs:
           - {cell: win-64-nompi,       os: windows, runs_on: windows-2022,     subdir: win-64,      staged_config: win64,         netgen_config: win_64_python3.12.____cpython,                  mpi: nompi,   docker_image: "", arch: ""}
     uses: ./.github/workflows/cell.yml
     with:
+      only: ${{ inputs.only }}
       cell: ${{ matrix.cell }}
       os: ${{ matrix.os }}
       runs_on: ${{ matrix.runs_on }}
