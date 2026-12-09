@@ -35,9 +35,9 @@ jobs:
           - {cell: osx-64-nompi,       os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpinompipython3.12.____cpython,          mpi: nompi,   docker_image: "", arch: ""}
           - {cell: osx-64-mpich,       os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpimpichpython3.12.____cpython,          mpi: mpich,   docker_image: "", arch: ""}
           - {cell: osx-64-openmpi,     os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpiopenmpipython3.12.____cpython,        mpi: openmpi, docker_image: "", arch: ""}
-          - {cell: osx-arm64-nompi,    os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpinompipython3.12.____cpython,      mpi: nompi,   docker_image: "", arch: ""}
-          - {cell: osx-arm64-mpich,    os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpimpichpython3.12.____cpython,      mpi: mpich,   docker_image: "", arch: ""}
-          - {cell: osx-arm64-openmpi,  os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpiopenmpipython3.12.____cpython,    mpi: openmpi, docker_image: "", arch: ""}
+          - {cell: osx-arm64-nompi,    os: macos,   runs_on: macos-14,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpinompipython3.12.____cpython,      mpi: nompi,   docker_image: "", arch: ""}
+          - {cell: osx-arm64-mpich,    os: macos,   runs_on: macos-14,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpimpichpython3.12.____cpython,      mpi: mpich,   docker_image: "", arch: ""}
+          - {cell: osx-arm64-openmpi,  os: macos,   runs_on: macos-14,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpiopenmpipython3.12.____cpython,    mpi: openmpi, docker_image: "", arch: ""}
           - {cell: win-64-nompi,       os: windows, runs_on: windows-2022,     subdir: win-64,      staged_config: win64,         netgen_config: win_64_python3.12.____cpython,                  mpi: nompi,   docker_image: "", arch: ""}
     uses: ./.github/workflows/cell.yml
     with:
