@@ -15,7 +15,7 @@ on:
       - ngsolve-ci
 
 concurrency:
-  group: ngsolve-ci-${{ github.ref }}
+  group: ngsolve-ci-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
