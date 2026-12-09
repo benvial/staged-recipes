@@ -1,0 +1,275 @@
+name: ngsolve-ci cell
+
+on:
+  workflow_call:
+    inputs:
+      only: {type: string, default: ''}
+      cell: {type: string, required: true}
+      os: {type: string, required: true}
+      runs_on: {type: string, required: true}
+      subdir: {type: string, required: true}
+      staged_config: {type: string, required: true}
+      netgen_config: {type: string, required: true}
+      mpi: {type: string, required: true}
+      docker_image: {type: string, default: ""}
+      arch: {type: string, default: ""}
+
+env:
+  NETGEN_REPO: benvial/netgen-feedstock
+  NETGEN_REF: netgen-6.2.2608-mpi
+
+jobs:
+  netgen:
+    name: netgen ${{ inputs.cell }}
+    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
+    runs-on: ${{ inputs.runs_on }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout netgen feedstock
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.NETGEN_REPO }}
+          ref: ${{ env.NETGEN_REF }}
+          path: netgen-feedstock
+
+      - name: Cache key
+        id: key
+        shell: bash
+        run: echo "sha=$(git -C netgen-feedstock rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore built netgen
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: netgen-pkgs
+          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}
+
+      - name: Free disk space and add swap
+        if: steps.cache.outputs.cache-hit != 'true' && inputs.os == 'linux'
+        shell: bash
+        run: |
+          sudo mkdir -p /opt/empty_dir
+          for d in /opt/ghc /opt/hostedtoolcache /usr/lib/jvm /usr/local/.ghcup /usr/local/android \
+                   /usr/local/powershell /usr/share/dotnet /usr/share/swift; do
+            sudo rsync -a --delete /opt/empty_dir/ $d || true
+          done
+          sudo swapoff /swapfile 2>/dev/null || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 10GiB /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          df -h /
+
+      - name: Build netgen (Linux)
+        if: steps.cache.outputs.cache-hit != 'true' && inputs.os == 'linux'
+        working-directory: netgen-feedstock
+        shell: bash
+        env:
+          CI: github_actions
+          CONDA_BLD_PATH: build_artifacts
+          CONFIG: ${{ inputs.netgen_config }}
+          DOCKER_IMAGE: ${{ inputs.docker_image }}
+          FEEDSTOCK_NAME: netgen-feedstock
+          UPLOAD_PACKAGES: "False"
+          IS_PR_BUILD: "True"
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          # the output-name check queries the feedstock registry and is irrelevant here
+          sed -i.bak '/^validate_recipe_outputs/d' .scripts/build_steps.sh
+          export flow_run_id="github_$GITHUB_RUN_ID" remote_url="https://github.com/$NETGEN_REPO" sha="$(git rev-parse HEAD)"
+          ./.scripts/run_docker_build.sh 2>&1 | tee ../netgen-build.log
+
+      - name: Build netgen (macOS)
+        if: steps.cache.outputs.cache-hit != 'true' && inputs.os == 'macos'
+        working-directory: netgen-feedstock
+        shell: bash
+        env:
+          CI: github_actions
+          CONFIG: ${{ inputs.netgen_config }}
+          FEEDSTOCK_NAME: netgen-feedstock
+          UPLOAD_PACKAGES: "False"
+          IS_PR_BUILD: "True"
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          export MINIFORGE_HOME="$HOME/miniforge3" CONDA_BLD_PATH="$HOME/bld"
+          sed -i.bak '/^validate_recipe_outputs/d' .scripts/run_osx_build.sh
+          export flow_run_id="github_$GITHUB_RUN_ID" remote_url="https://github.com/$NETGEN_REPO" sha="$(git rev-parse HEAD)"
+          ./.scripts/run_osx_build.sh 2>&1 | tee ../netgen-build.log
+
+      - name: Build netgen (Windows)
+        if: steps.cache.outputs.cache-hit != 'true' && inputs.os == 'windows'
+        working-directory: netgen-feedstock
+        shell: bash
+        env:
+          CI: github_actions
+          CONFIG: ${{ inputs.netgen_config }}
+          BUILD_PLATFORM: win-64
+          HOST_PLATFORM: win-64
+          MINIFORGE_HOME: D:\Miniforge
+          CONDA_BLD_PATH: D:\bld\
+          PYTHONUNBUFFERED: "1"
+          UPLOAD_PACKAGES: "False"
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          sed -i.bak '/^validate_recipe_outputs/d' .scripts/run_win_build.bat
+          # the .bat sets FEEDSTOCK_NAME from the repository name for the removed check only
+          cmd.exe //c ".scripts\\run_win_build.bat" 2>&1 | tee ../netgen-build.log
+
+      - name: Collect netgen packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          case "${{ inputs.os }}" in
+            linux)   bld="$PWD/netgen-feedstock/build_artifacts" ;;
+            macos)   bld="$HOME/bld" ;;
+            windows) bld="/d/bld" ;;
+          esac
+          mkdir -p "netgen-pkgs/${{ inputs.subdir }}"
+          cp -v "$bld/${{ inputs.subdir }}"/netgen-*.conda "netgen-pkgs/${{ inputs.subdir }}/"
+
+      - name: Save built netgen
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: netgen-pkgs
+          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}
+
+      - name: Upload netgen packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: netgen-${{ inputs.cell }}
+          path: netgen-pkgs
+          if-no-files-found: error
+
+      - name: Upload netgen build log
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: netgen-log-${{ inputs.cell }}
+          path: netgen-build.log
+          if-no-files-found: ignore
+
+  ngsolve:
+    name: ngsolve ${{ inputs.cell }}
+    needs: netgen
+    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
+    runs-on: ${{ inputs.runs_on }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download netgen packages
+        uses: actions/download-artifact@v4
+        with:
+          name: netgen-${{ inputs.cell }}
+          path: netgen-pkgs
+
+      - name: Prepare workspace
+        shell: bash
+        run: |
+          set -ex
+          # only the ngsolve recipe, and only this cell's MPI variant
+          find recipes -mindepth 1 -maxdepth 1 ! -name ngsolve -exec rm -rf {} +
+          printf 'mpi:\n  - %s\n' "${{ inputs.mpi }}" > recipes/ngsolve/conda_build_config.yaml
+          # netgen goes into the local channel the staged-recipes scripts index
+          case "${{ inputs.os }}" in
+            linux)   bld="$PWD/build_artifacts" ;;
+            macos)   bld="$HOME/bld" ;;
+            windows) bld="/d/bld" ;;
+          esac
+          mkdir -p "$bld/${{ inputs.subdir }}" "$bld/noarch"
+          cp -v netgen-pkgs/${{ inputs.subdir }}/*.conda "$bld/${{ inputs.subdir }}/"
+          if [ "${{ inputs.os }}" = linux ]; then
+            # same output directory for the build and the local channel, and the right target arch
+            sed -i.bak 's#^export RATTLER_CACHE_DIR=.*#&\nexport CONDA_BLD_PATH="${FEEDSTOCK_ROOT}/build_artifacts"#' .scripts/build_steps.sh
+            if [ -n "${{ inputs.arch }}" ]; then
+              sed -i.bak 's#build_all.py"$#build_all.py" --arch ${{ inputs.arch }}#' .scripts/build_steps.sh
+            fi
+            grep -n "CONDA_BLD_PATH\|build_all.py" .scripts/build_steps.sh
+          fi
+
+      - name: Free disk space and add swap
+        if: inputs.os == 'linux'
+        shell: bash
+        run: |
+          sudo mkdir -p /opt/empty_dir
+          for d in /opt/ghc /opt/hostedtoolcache /usr/lib/jvm /usr/local/.ghcup /usr/local/android \
+                   /usr/local/powershell /usr/share/dotnet /usr/share/swift; do
+            sudo rsync -a --delete /opt/empty_dir/ $d || true
+          done
+          sudo swapoff /swapfile 2>/dev/null || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 10GiB /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          pip install shyaml || true
+          df -h /
+
+      - name: Build and test ngsolve (Linux)
+        if: inputs.os == 'linux'
+        shell: bash
+        env:
+          CI: azure
+          AZURE: "True"
+          CONFIG: ${{ inputs.staged_config }}
+          DOCKER_IMAGE: ${{ inputs.docker_image }}
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          mkdir -p build_artifacts/noarch
+          ./.scripts/run_docker_build.sh 2>&1 | tee ngsolve-build.log
+
+      - name: Build and test ngsolve (macOS)
+        if: inputs.os == 'macos'
+        shell: bash
+        env:
+          CI: azure
+          CONFIG: ${{ inputs.staged_config }}
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          export CONDA_BLD_PATH="$HOME/bld" MINIFORGE_HOME="$HOME/miniforge3"
+          ./.scripts/run_osx_build.sh 2>&1 | tee ngsolve-build.log
+
+      - name: Build and test ngsolve (Windows)
+        if: inputs.os == 'windows'
+        shell: bash
+        env:
+          CI: azure
+          CONFIG: ${{ inputs.staged_config }}
+          CONDA_BLD_PATH: D:\bld
+          MINIFORGE_HOME: D:\Miniforge
+          PYTHONUNBUFFERED: "1"
+          RATTLER_BUILD_COLOR: always
+        run: |
+          set -o pipefail
+          cmd.exe //c ".scripts\\run_win_build.bat" 2>&1 | tee ngsolve-build.log
+
+      - name: Collect packages
+        if: always()
+        shell: bash
+        run: |
+          case "${{ inputs.os }}" in
+            linux)   bld="$PWD/build_artifacts" ;;
+            macos)   bld="$HOME/bld" ;;
+            windows) bld="/d/bld" ;;
+          esac
+          mkdir -p ngsolve-pkgs
+          cp -v "$bld/${{ inputs.subdir }}"/ngsolve-*.conda ngsolve-pkgs/ || true
+          ls -la ngsolve-pkgs
+
+      - name: Upload ngsolve packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ngsolve-${{ inputs.cell }}
+          path: ngsolve-pkgs
+          if-no-files-found: warn
+
+      - name: Upload ngsolve build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ngsolve-log-${{ inputs.cell }}
+          path: ngsolve-build.log
+          if-no-files-found: ignore
