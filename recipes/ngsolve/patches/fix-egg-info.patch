@@ -1,0 +1,25 @@
+Subject: [PATCH] Name the egg-info file and its version after NGSOLVE_VERSION_PYTHON
+
+Upstream installs ngsolve-py3.egg-info with Version MAJOR.MINOR.PATCH.post<TWEAK>,
+which reads 6.2.2608.post0 for a release. pip check then rejects an exact
+ngsolve==6.2.2608 requirement and pip/uv/pixi reject the file name. Use the
+PEP 440 version the library itself reports.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -403,12 +403,12 @@
+ 
+ if(NETGEN_USE_PYTHON AND NOT SKBUILD)
+   # install egg file to let python/pip know that Netgen ist installed
+-  file( WRITE "ngsolve-py3.egg-info"
++  file( WRITE "ngsolve-${NGSOLVE_VERSION_PYTHON}.egg-info"
+ "Metadata-Version: 2.1
+ Name: ngsolve
+-Version: ${NGSOLVE_VERSION_MAJOR}.${NGSOLVE_VERSION_MINOR}.${NGSOLVE_VERSION_PATCH}.post${NGSOLVE_VERSION_TWEAK}
++Version: ${NGSOLVE_VERSION_PYTHON}
+ ")
+-  install(FILES ngsolve-py3.egg-info DESTINATION ${NGSOLVE_INSTALL_DIR_PYTHON} COMPONENT ngsolve)
++  install(FILES ngsolve-${NGSOLVE_VERSION_PYTHON}.egg-info DESTINATION ${NGSOLVE_INSTALL_DIR_PYTHON} COMPONENT ngsolve)
+ endif()
+ 
+ #######################################################################

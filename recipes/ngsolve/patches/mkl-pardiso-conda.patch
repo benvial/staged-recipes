@@ -1,0 +1,54 @@
+Subject: [PATCH] Find conda's MKL runtime for inverse="pardiso"
+
+_find_mkl() only looks for MKL installed from pip. conda's mkl has no Python
+metadata, so look for libmkl_rt in the environment, then in the system paths.
+The default inverse is left alone (mkl_from_pip stays False).
+
+--- a/python/solvers/mkl_pardiso.py
++++ b/python/solvers/mkl_pardiso.py
+@@ -29,18 +29,34 @@
+     try:
+         importlib.metadata.version("mkl")
+     except importlib.metadata.PackageNotFoundError:
+-        return
++        # conda's mkl has no Python metadata: look for its runtime library in
++        # the environment, then in the system paths
++        import os
++        import sys
+ 
+-    # iterate over all files in the mkl package
+-    dist = importlib.metadata.distribution("mkl")
+-    for file in dist.files or []:
+-        filename = str(dist.locate_file(file))
+-        if "mkl_rt" in filename:
+-            libname = filename
+-            mkl_from_pip = True
+-            break
+-    if libname is None:
+-        libname = ctypes.util.find_library("mkl_rt")
++        for candidate in (
++            os.path.join(sys.prefix, "lib", "libmkl_rt.so.2"),
++            os.path.join(sys.prefix, "lib", "libmkl_rt.2.dylib"),
++            os.path.join(sys.prefix, "Library", "bin", "mkl_rt.2.dll"),
++        ):
++            if os.path.isfile(candidate):
++                libname = candidate
++                break
++        if libname is None:
++            libname = ctypes.util.find_library("mkl_rt")
++        if libname is None:
++            return
++    else:
++        # iterate over all files in the mkl package
++        dist = importlib.metadata.distribution("mkl")
++        for file in dist.files or []:
++            filename = str(dist.locate_file(file))
++            if "mkl_rt" in filename:
++                libname = filename
++                mkl_from_pip = True
++                break
++        if libname is None:
++            libname = ctypes.util.find_library("mkl_rt")
+     if libname is None:
+         return
+     try:

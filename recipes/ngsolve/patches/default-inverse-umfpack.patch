@@ -1,0 +1,24 @@
+Subject: [PATCH] Default Inverse() to UMFPACK before MUMPS
+
+With MUMPS compiled in (MPI builds), upstream defaults Inverse() to mumps, which
+calls MPI_Comm_group before MPI_Init in a serial script. Prefer UMFPACK so that
+a.mat.Inverse() behaves the same in every build; mumps stays available by name.
+
+--- a/linalg/sparsematrix.cpp
++++ b/linalg/sparsematrix.cpp
+@@ -24,12 +24,12 @@
+ #ifdef USE_PARDISO
+   string BaseMatrix::default_inversetype = "pardiso";
+ #else
+-#ifdef USE_MUMPS
+-  string BaseMatrix::default_inversetype = "mumps";
+-#else
+ #ifdef USE_UMFPACK
+   string BaseMatrix::default_inversetype = "umfpack";
+ #else
++#ifdef USE_MUMPS
++  string BaseMatrix::default_inversetype = "mumps";
++#else
+   string BaseMatrix::default_inversetype = "sparsecholesky";
+ #endif
+ #endif

@@ -1,0 +1,242 @@
+schema_version: 1
+
+context:
+  name: ngsolve
+  version: "6.2.2608"
+  build_base: 0
+  mpi: ${{ mpi | default('nompi') }}
+  mpi_prefix: ${{ 'nompi' if mpi == 'nompi' else 'mpi_' + mpi }}
+  # "None" on CPU builds; a CUDA version on the opt-in GPU builds
+  cuda_version: ${{ cuda_compiler_version | default('None') }}
+  cuda: ${{ cuda_version != 'None' }}
+  cuda_tag: ${{ '_cuda' + cuda_version[:2] if cuda else '' }}
+  # nompi gets +100 so the solver prefers it unless an MPI build is requested
+  build: ${{ build_base + 100 if mpi == 'nompi' else build_base }}
+  # stubs need to import the freshly built module, so not when cross compiling
+  build_stubs: ${{ build_platform == host_platform and not win }}
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/NGSolve/ngsolve/archive/refs/tags/v${{ version }}.tar.gz
+  sha256: a409252335713c3563b24d7b1b7e6a6fcd0982b56d856615dcee9f2746773a5f
+  patches:
+    # egg-info file and version named after NGSOLVE_VERSION_PYTHON, so pip check accepts ngsolve==6.2.2608
+    - patches/fix-egg-info.patch
+    # Inverse() defaults to umfpack, not mumps, so serial scripts never call MPI before MPI_Init
+    - patches/default-inverse-umfpack.patch
+    # inverse="pardiso" finds the runtime library of conda's mkl
+    - patches/mkl-pardiso-conda.patch
+
+build:
+  number: ${{ build }}
+  string: ${{ mpi_prefix }}${{ cuda_tag }}_py${{ python | version_to_buildstring }}h${{ hash }}_${{ build }}
+  # TEMPORARY: staged-recipes CI time limit (6 h / 2 cores); remove in the feedstock
+  skip:
+    - not match(python, "3.12.*")
+    # CUDA builds are nompi, and exist on Linux only
+    - cuda and mpi != 'nompi'
+    - cuda and not linux
+    # no MPI on Windows
+    - win and mpi != 'nompi'
+  script:
+    env:
+      NGS_MPI: ${{ mpi }}
+      NGS_CUDA: ${{ 'ON' if cuda else 'OFF' }}
+      NGS_STUBS: ${{ 'ON' if build_stubs else 'OFF' }}
+  # CUDA builds are opt-in: conda install ngsolve picks the CPU build
+  variant:
+    down_prioritize_variant: ${{ 1 if cuda else 0 }}
+  dynamic_linking:
+    # the driver library comes from the system
+    missing_dso_allowlist:
+      - if: cuda
+        then: "*/libcuda.so*"
+
+requirements:
+  build:
+    - ${{ stdlib("c") }}
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - cmake
+    - ninja
+    - git
+    - if: mpi != 'nompi'
+      then: ${{ compiler('fortran') }}
+    - if: cuda
+      then: ${{ compiler('cuda') }}
+    - if: build_platform != host_platform and mpi == 'openmpi'
+      then: openmpi
+    - if: build_platform != host_platform
+      then:
+        - python
+        - cross-python_${{ target_platform }}
+        - pybind11
+        - numpy
+  host:
+    - python
+    - numpy
+    - pybind11
+    - pybind11-abi
+    - netgen ==${{ version }}
+    - netgen * ${{ mpi_prefix }}_*
+    - libblas
+    - liblapack
+    - libumfpack
+    - libcholmod
+    - libamd
+    - libccolamd
+    - libsuitesparseconfig
+    - zlib
+    - if: build_stubs
+      then: pybind11-stubgen
+    - if: mpi != 'nompi'
+      then:
+        - ${{ mpi }}
+        - mpi4py
+        - mumps-mpi
+        - parmetis
+        - metis
+        - scalapack
+        - hypre
+    - if: cuda
+      then:
+        - cuda-version ==${{ cuda_version }}
+        - cuda-cudart-dev
+        - cuda-nvrtc-dev
+        - cuda-driver-dev
+  # a C++ add-on built against an MPI ngsolve must run with that MPI
+  run_exports:
+    - ${{ pin_subpackage('ngsolve', upper_bound='x.x.x') }}
+    - ngsolve * ${{ mpi_prefix }}_*
+  run:
+    - python
+    - numpy
+    - netgen ==${{ version }}
+    - netgen * ${{ mpi_prefix }}_*
+    - if: mpi != 'nompi'
+      then:
+        - ${{ mpi }}
+        - mpi4py
+
+tests:
+  - python:
+      imports:
+        - ngsolve
+        - ngsolve.config
+        - ngsolve.ngstd
+        - ngsolve.bla
+        - ngsolve.la
+        - ngsolve.fem
+        - ngsolve.comp
+        - ngsolve.bem
+        - ngsolve.solve
+        - ngsolve.solvers
+        - ngsolve.krylovspace
+        - ngsolve.directsolvers
+        - ngsolve.meshes
+      pip_check: true
+  - package_contents:
+      site_packages:
+        - ngsolve
+        - ngsolve.config
+      files:
+        - "**/site-packages/ngsolve-${{ version }}.egg-info"
+      include:
+        - netgen/comp.hpp
+        - netgen/fem.hpp
+        - netgen/la.hpp
+        - netgen/solve.hpp
+      lib:
+        - if: unix
+          then: [ngsolve, ngcomp, ngfem, ngla, ngbla, ngstd, ngsbem]
+          else: [libngsolve]
+      bin:
+        - if: unix
+          then: [ngscxx, ngsld]
+        - if: unix and mpi != 'nompi'
+          then: [ngspy]
+  # packaging checks: version stamps, build options, files, a CMake consumer
+  - files:
+      recipe:
+        - tests/
+    requirements:
+      run:
+        - cmake
+        - ninja
+    script:
+      env:
+        NGS_TEST_VERSION: ${{ version }}
+        NGS_TEST_MPI: ${{ mpi }}
+        NGS_TEST_CUDA: ${{ '1' if cuda else '0' }}
+        NGS_TEST_STUBS: ${{ '1' if build_stubs else '0' }}
+      content:
+        - python tests/test_ngsolve.py
+  # 3 ranks: rank 0 holds no elements after Distribute, and 2 ranks give one partition,
+  # which skips METIS
+  - if: mpi != 'nompi'
+    then:
+      files:
+        recipe:
+          - tests/
+      script:
+        env:
+          # Open MPI (repeated so the test does not depend on activate.d)
+          OMPI_MCA_plm_ssh_agent: "false"
+          OMPI_MCA_pml: ob1
+          OMPI_MCA_btl: self,tcp
+          OMPI_MCA_rmaps_base_oversubscribe: "yes"
+          PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"
+          # MPICH: Hydra starts ranks by fork, not ssh; libfabric over TCP
+          HYDRA_LAUNCHER: fork
+          FI_PROVIDER: tcp
+        content:
+          - mpiexec -n 3 python tests/test_ngsolve_mpi.py
+  # run-time MKL PARDISO through conda's mkl
+  - if: target_platform in ["linux-64", "osx-64", "win-64"]
+    then:
+      files:
+        recipe:
+          - tests/
+      requirements:
+        run:
+          - mkl
+      script:
+        env:
+          NGS_TEST_VERSION: ${{ version }}
+          NGS_TEST_MPI: ${{ mpi }}
+        content:
+          - python tests/test_ngsolve.py pardiso
+
+about:
+  summary: High performance multiphysics finite element library with a Python interface
+  description: |
+    NGSolve is a high performance multiphysics finite element library with a
+    Python interface. It is used for solid mechanics, fluid dynamics and
+    electromagnetics; new equations and solution algorithms are written in
+    Python. It builds on the Netgen mesh generator.
+
+    Builds: `nompi` (the default) everywhere, plus `mpich` and `openmpi`
+    builds with MUMPS and HYPRE on Linux and macOS. Opt-in CUDA builds on
+    Linux (`ngsolve=*=*cuda*`) add `ngsolve.ngscuda`.
+
+    Differences from upstream: `Inverse()` defaults to UMFPACK in every
+    build, and MKL PARDISO (`inverse="pardiso"`) is available when the
+    `mkl` package is installed in the environment.
+
+    Licences: NGSolve is LGPL-2.1-only. Every build links UMFPACK
+    (GPL-2.0-or-later); MPI builds also link ParMETIS (non-free licence)
+    through MUMPS; CUDA builds depend on the NVIDIA CUDA runtime (NVIDIA
+    EULA). These come from separate conda-forge packages under their own
+    licences.
+  homepage: https://ngsolve.org
+  repository: https://github.com/NGSolve/ngsolve
+  documentation: https://docu.ngsolve.org/latest/
+  license: LGPL-2.1-only
+  license_file: LICENSE
+
+extra:
+  recipe-maintainers:
+    - benvial
