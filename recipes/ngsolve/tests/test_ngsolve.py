@@ -44,7 +44,7 @@ from ngsolve import (H1, BilinearForm, Conj, GridFunction, Integrate, LinearForm
                      Mesh, Norm, dx, grad, x, y)
 from ngsolve.la import BaseMatrix, GetAvailableSolvers
 
-# 07 Q11: importing ngsolve never initialises MPI
+# importing ngsolve must not initialise MPI, so serial scripts never touch it
 assert "mpi4py" not in sys.modules, "importing ngsolve pulled in mpi4py"
 
 
@@ -77,14 +77,14 @@ if MODE == "pardiso":
     print("ngsolve PARDISO checks passed")
     sys.exit(0)
 
-# --- version stamps (ticket 12) ---------------------------------------------
+# --- version stamps ---------------------------------------------------------
 assert ngsolve.__version__ == VERSION, ngsolve.__version__
 assert c.NGSOLVE_VERSION_PYTHON == VERSION, c.NGSOLVE_VERSION_PYTHON
 assert importlib.metadata.version("ngsolve") == VERSION
 assert netgen.__version__ == VERSION, netgen.__version__
 assert importlib.metadata.version("netgen-mesher") == VERSION
 
-# --- build options match the variant (ticket 07) ----------------------------
+# --- build options match the variant ----------------------------------------
 expected = {
     "USE_LAPACK": True, "USE_UMFPACK": True,
     "USE_MKL": False, "USE_PARDISO": False,
@@ -105,10 +105,10 @@ def tokens(s):
 
 assert ngc.USE_MPI == HAS_MPI
 assert ("PARALLEL" in tokens(ngc.ngcore_compile_definitions)) == HAS_MPI
-assert "NG_MPI_WRAPPER" not in tokens(ngc.ngcore_compile_definitions)  # direct MPI, 05 Q3
+assert "NG_MPI_WRAPPER" not in tokens(ngc.ngcore_compile_definitions)  # linked to MPI directly, no wrapper library
 assert ("HYPRE_WITH_MPI" in tokens(c.NGSOLVE_COMPILE_DEFINITIONS)) == HAS_MPI
 assert hasattr(pyngcore.MPI_Comm, "mpi4py") == HAS_MPI  # library compiled with PARALLEL
-# baseline SIMD: nothing arch-specific in flags that add-ons inherit (07 Q6)
+# baseline SIMD: nothing arch-specific in flags that add-ons inherit, so the binary runs on any CPU of the platform
 assert ngc.USE_NATIVE_ARCH is False
 assert ngc.NG_COMPILE_FLAGS == "", ngc.NG_COMPILE_FLAGS
 for flags in (ngc.ngcore_compile_options, c.NGSOLVE_COMPILE_OPTIONS):
