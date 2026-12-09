@@ -35,6 +35,12 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   export CXXFLAGS="${CXXFLAGS:-} -D_SYS_SYSMACROS_H"
 fi
 
+if [[ "${target_platform}" == "linux-aarch64" ]]; then
+  # netgen's simd_arm64.hpp calls the FCMLA intrinsics (vcmlaq_f64) unconditionally, which
+  # GCC rejects at the armv8-a baseline ("target specific option mismatch")
+  export CXXFLAGS="${CXXFLAGS:-} -march=armv8-a+fcma"
+fi
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   export CXXFLAGS="${CXXFLAGS:-} -D_LIBCPP_DISABLE_AVAILABILITY"
   _RPATH_ARGS=(
