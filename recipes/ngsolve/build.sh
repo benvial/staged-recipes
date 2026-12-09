@@ -29,6 +29,12 @@ fi
 
 _VARIANT_ARGS+=(-D BUILD_STUB_FILES="${NGS_STUBS:-OFF}")
 
+if [[ "$(uname -s)" == "Linux" ]]; then
+  # The glibc 2.17 sysroot's <sys/types.h> pulls in <sys/sysmacros.h>, whose minor()
+  # macro breaks ngsolve's DenseMatrix::minor. Newer glibc no longer includes it.
+  export CXXFLAGS="${CXXFLAGS:-} -D_SYS_SYSMACROS_H"
+fi
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   export CXXFLAGS="${CXXFLAGS:-} -D_LIBCPP_DISABLE_AVAILABILITY"
   _RPATH_ARGS=(
