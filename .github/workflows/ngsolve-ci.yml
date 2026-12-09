@@ -1,0 +1,48 @@
+name: ngsolve-ci
+
+# Builds and tests recipes/ngsolve for every platform and MPI variant (Python 3.12),
+# one cell per job. Each cell first builds netgen from the open netgen-feedstock
+# pull request branch, then builds ngsolve against it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ngsolve-ci
+
+concurrency:
+  group: ngsolve-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cell:
+    name: ${{ matrix.cell }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # staged_config: staged-recipes .ci_support/<name>.yaml; netgen_config: netgen-feedstock one
+          - {cell: linux-64-nompi,     os: linux,   runs_on: ubuntu-latest,    subdir: linux-64,    staged_config: linux64,       netgen_config: linux_64_mpinompipython3.12.____cpython,        mpi: nompi,   docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9",  arch: ""}
+          - {cell: linux-64-mpich,     os: linux,   runs_on: ubuntu-latest,    subdir: linux-64,    staged_config: linux64,       netgen_config: linux_64_mpimpichpython3.12.____cpython,       mpi: mpich,   docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9",  arch: ""}
+          - {cell: linux-64-openmpi,   os: linux,   runs_on: ubuntu-latest,    subdir: linux-64,    staged_config: linux64,       netgen_config: linux_64_mpiopenmpipython3.12.____cpython,     mpi: openmpi, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9",  arch: ""}
+          - {cell: linux-aarch64-nompi,   os: linux, runs_on: ubuntu-24.04-arm, subdir: linux-aarch64, staged_config: linux_aarch64, netgen_config: linux_aarch64_mpinompipython3.12.____cpython,   mpi: nompi,   docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: linux-aarch64-mpich,   os: linux, runs_on: ubuntu-24.04-arm, subdir: linux-aarch64, staged_config: linux_aarch64, netgen_config: linux_aarch64_mpimpichpython3.12.____cpython,   mpi: mpich,   docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: linux-aarch64-openmpi, os: linux, runs_on: ubuntu-24.04-arm, subdir: linux-aarch64, staged_config: linux_aarch64, netgen_config: linux_aarch64_mpiopenmpipython3.12.____cpython, mpi: openmpi, docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: osx-64-nompi,       os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpinompipython3.12.____cpython,          mpi: nompi,   docker_image: "", arch: ""}
+          - {cell: osx-64-mpich,       os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpimpichpython3.12.____cpython,          mpi: mpich,   docker_image: "", arch: ""}
+          - {cell: osx-64-openmpi,     os: macos,   runs_on: macos-15-intel,   subdir: osx-64,      staged_config: osx64,         netgen_config: osx_64_mpiopenmpipython3.12.____cpython,        mpi: openmpi, docker_image: "", arch: ""}
+          - {cell: osx-arm64-nompi,    os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpinompipython3.12.____cpython,      mpi: nompi,   docker_image: "", arch: ""}
+          - {cell: osx-arm64-mpich,    os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpimpichpython3.12.____cpython,      mpi: mpich,   docker_image: "", arch: ""}
+          - {cell: osx-arm64-openmpi,  os: macos,   runs_on: macos-15,         subdir: osx-arm64,   staged_config: osx_arm64,     netgen_config: osx_arm64_mpiopenmpipython3.12.____cpython,    mpi: openmpi, docker_image: "", arch: ""}
+          - {cell: win-64-nompi,       os: windows, runs_on: windows-2022,     subdir: win-64,      staged_config: win64,         netgen_config: win_64_python3.12.____cpython,                  mpi: nompi,   docker_image: "", arch: ""}
+    uses: ./.github/workflows/cell.yml
+    with:
+      cell: ${{ matrix.cell }}
+      os: ${{ matrix.os }}
+      runs_on: ${{ matrix.runs_on }}
+      subdir: ${{ matrix.subdir }}
+      staged_config: ${{ matrix.staged_config }}
+      netgen_config: ${{ matrix.netgen_config }}
+      mpi: ${{ matrix.mpi }}
+      docker_image: ${{ matrix.docker_image }}
+      arch: ${{ matrix.arch }}
