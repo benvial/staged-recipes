@@ -43,6 +43,9 @@ fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   export CXXFLAGS="${CXXFLAGS:-} -D_LIBCPP_DISABLE_AVAILABILITY"
+  # acceleratesparseinverse.cpp includes <vecLib/cblas.h>, which lives in a framework nested
+  # in Accelerate; the SDK's top-level framework directory does not reach it
+  export CXXFLAGS="${CXXFLAGS} -iframework ${CONDA_BUILD_SYSROOT}/System/Library/Frameworks/Accelerate.framework/Frameworks"
   _RPATH_ARGS=(
     -D CMAKE_INSTALL_RPATH="${PREFIX}/lib"
     -D CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
