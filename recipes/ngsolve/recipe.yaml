@@ -27,6 +27,8 @@ source:
     - patches/fix-egg-info.patch
     # Inverse() defaults to umfpack, not mumps, so serial scripts never call MPI before MPI_Init
     - patches/default-inverse-umfpack.patch
+    # mumpsinverse.cpp lacks the includes of its own ParallelVVector use
+    - patches/mumps-self-contained.patch
     # inverse="pardiso" finds the runtime library of conda's mkl
     - patches/mkl-pardiso-conda.patch
 
