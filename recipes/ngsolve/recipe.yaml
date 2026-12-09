@@ -29,6 +29,8 @@ source:
     - patches/default-inverse-umfpack.patch
     # mumpsinverse.cpp lacks the includes of its own ParallelVVector use
     - patches/mumps-self-contained.patch
+    # libngla must not reference MumpsInverse<float>, which nothing instantiates
+    - patches/mumps-no-float.patch
     # inverse="pardiso" finds the runtime library of conda's mkl
     - patches/mkl-pardiso-conda.patch
 

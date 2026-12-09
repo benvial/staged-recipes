@@ -1,0 +1,19 @@
+Subject: [PATCH] Skip MUMPS for float sparse matrices
+
+CreateSparseMatrixInverse names MumpsInverse<float,float,float>, which
+mumpsinverse.cpp never instantiates, so libngla has an undefined symbol and
+importing ngsolve fails.
+
+--- a/linalg/sparsematrix.cpp	2026-12-09 16:40:22.537208429 +0100
++++ b/linalg/sparsematrix.cpp	2026-12-09 16:40:22.579208226 +0100
+@@ -2158,7 +2158,9 @@
+ 	  if(invtype == "umfpack") return make_shared<UmfpackInverse<TM,TV_ROW,TV_COL>>(A, subset, clusters);
+   #endif
+   #ifdef USE_MUMPS
+-      if(invtype == "mumps") return make_shared<MumpsInverse<TM,TV_ROW,TV_COL>> (*A, subset, clusters);
++      // MumpsInverse is not instantiated for float
++      if constexpr (!std::is_same_v<TM, float>)
++        if(invtype == "mumps") return make_shared<MumpsInverse<TM,TV_ROW,TV_COL>> (*A, subset, clusters);
+   #endif
+   if(is_pardiso_available && (invtype == "pardiso" || invtype == "pardisospd"))
+       return make_shared<PardisoInverse<TM,TV_ROW,TV_COL>> (A, subset, clusters);
