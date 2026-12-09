@@ -148,20 +148,35 @@ tests:
         - ngsolve.config
       files:
         - "**/site-packages/ngsolve-${{ version }}.egg-info"
-      include:
-        - netgen/comp.hpp
-        - netgen/fem.hpp
-        - netgen/la.hpp
-        - netgen/solve.hpp
-      lib:
-        - if: unix
-          then: [ngsolve, ngcomp, ngfem, ngla, ngbla, ngstd, ngsbem]
-          else: [libngsolve]
-      bin:
-        - if: unix
-          then: [ngscxx, ngsld]
-        - if: unix and mpi != 'nompi'
-          then: [ngspy]
+  - if: unix
+    then:
+      package_contents:
+        include:
+          - netgen/comp.hpp
+          - netgen/fem.hpp
+          - netgen/la.hpp
+          - netgen/solve.hpp
+        lib: [ngsolve, ngcomp, ngfem, ngla, ngbla, ngstd, ngsbem]
+        bin:
+          - ngscxx
+          - ngsld
+    # the Windows build installs in netgen's layout, at the prefix root and not in Library/
+    else:
+      package_contents:
+        files:
+          - include/netgen/comp.hpp
+          - include/netgen/fem.hpp
+          - include/netgen/la.hpp
+          - include/netgen/solve.hpp
+          - "[Ll]ib/libngsolve.lib"
+          - bin/libngsolve.dll
+          - bin/ngscxx.bat
+          - bin/ngsld.bat
+  - if: unix and mpi != 'nompi'
+    then:
+      package_contents:
+        bin:
+          - ngspy
   # packaging checks: version stamps, build options, files, a CMake consumer
   - files:
       recipe:
