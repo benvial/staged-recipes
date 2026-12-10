@@ -1,0 +1,184 @@
+name: gfem-channel
+
+# Builds the packages of the interim conda channel `gfem`: netgen and ngsolve (nompi,
+# Python 3.12-3.14) on linux-64, osx-64, osx-arm64 (cross-compiled on Intel macOS) and
+# win-64, gfem (noarch), and jaxlib for win-64 (conda-forge has none there). Then it
+# installs gfem from these packages plus conda-forge on each native platform and runs
+# a smoke test. Nothing is uploaded here: gfem-channel-upload.yml publishes the
+# packages of a finished run.
+#
+# Each cell first builds netgen from the netgen-feedstock branch, then ngsolve against it.
+# MPI and linux-aarch64 cells are not part of the channel; they run only when named in `only`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'space-separated job names to run (cells, "gfem", "jaxlib", "install"); empty: the channel set'
+        default: ''
+
+concurrency:
+  group: gfem-channel-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  cell:
+    name: ${{ matrix.cell }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cell: linux-64-nompi-py312, default: true, subdir: linux-64, python: "3.12", staged_config: linux64, netgen_config: linux_64_mpinompipython3.12.____cpython, mpi: nompi, os: linux, runs_on: ubuntu-24.04, build_subdir: linux-64, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9", arch: ''}
+          - {cell: linux-64-nompi-py313, default: true, subdir: linux-64, python: "3.13", staged_config: linux64, netgen_config: linux_64_mpinompipython3.13.____cp313, mpi: nompi, os: linux, runs_on: ubuntu-24.04, build_subdir: linux-64, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9", arch: ''}
+          - {cell: linux-64-nompi-py314, default: true, subdir: linux-64, python: "3.14", staged_config: linux64, netgen_config: linux_64_mpinompipython3.14.____cp314, mpi: nompi, os: linux, runs_on: ubuntu-24.04, build_subdir: linux-64, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9", arch: ''}
+          - {cell: osx-64-nompi-py312, default: true, subdir: osx-64, python: "3.12", staged_config: osx64, netgen_config: osx_64_mpinompipython3.12.____cpython, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-64-nompi-py313, default: true, subdir: osx-64, python: "3.13", staged_config: osx64, netgen_config: osx_64_mpinompipython3.13.____cp313, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-64-nompi-py314, default: true, subdir: osx-64, python: "3.14", staged_config: osx64, netgen_config: osx_64_mpinompipython3.14.____cp314, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-arm64-nompi-py312, default: true, subdir: osx-arm64, python: "3.12", staged_config: osx_arm64, netgen_config: osx_arm64_mpinompipython3.12.____cpython, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-arm64-nompi-py313, default: true, subdir: osx-arm64, python: "3.13", staged_config: osx_arm64, netgen_config: osx_arm64_mpinompipython3.13.____cp313, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-arm64-nompi-py314, default: true, subdir: osx-arm64, python: "3.14", staged_config: osx_arm64, netgen_config: osx_arm64_mpinompipython3.14.____cp314, mpi: nompi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: win-64-nompi-py312, default: true, subdir: win-64, python: "3.12", staged_config: win64, netgen_config: win_64_python3.12.____cpython, mpi: nompi, os: windows, runs_on: windows-2022, build_subdir: win-64, docker_image: '', arch: ''}
+          - {cell: win-64-nompi-py313, default: true, subdir: win-64, python: "3.13", staged_config: win64, netgen_config: win_64_python3.13.____cp313, mpi: nompi, os: windows, runs_on: windows-2022, build_subdir: win-64, docker_image: '', arch: ''}
+          - {cell: win-64-nompi-py314, default: true, subdir: win-64, python: "3.14", staged_config: win64, netgen_config: win_64_python3.14.____cp314, mpi: nompi, os: windows, runs_on: windows-2022, build_subdir: win-64, docker_image: '', arch: ''}
+          - {cell: linux-aarch64-nompi-py312, default: false, subdir: linux-aarch64, python: "3.12", staged_config: linux_aarch64, netgen_config: linux_aarch64_mpinompipython3.12.____cpython, mpi: nompi, os: linux, runs_on: ubuntu-24.04-arm, build_subdir: linux-aarch64, docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: linux-64-mpich-py312, default: false, subdir: linux-64, python: "3.12", staged_config: linux64, netgen_config: linux_64_mpimpichpython3.12.____cpython, mpi: mpich, os: linux, runs_on: ubuntu-24.04, build_subdir: linux-64, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9", arch: ''}
+          - {cell: linux-64-openmpi-py312, default: false, subdir: linux-64, python: "3.12", staged_config: linux64, netgen_config: linux_64_mpiopenmpipython3.12.____cpython, mpi: openmpi, os: linux, runs_on: ubuntu-24.04, build_subdir: linux-64, docker_image: "quay.io/condaforge/linux-anvil-x86_64:alma9", arch: ''}
+          - {cell: linux-aarch64-mpich-py312, default: false, subdir: linux-aarch64, python: "3.12", staged_config: linux_aarch64, netgen_config: linux_aarch64_mpimpichpython3.12.____cpython, mpi: mpich, os: linux, runs_on: ubuntu-24.04-arm, build_subdir: linux-aarch64, docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: linux-aarch64-openmpi-py312, default: false, subdir: linux-aarch64, python: "3.12", staged_config: linux_aarch64, netgen_config: linux_aarch64_mpiopenmpipython3.12.____cpython, mpi: openmpi, os: linux, runs_on: ubuntu-24.04-arm, build_subdir: linux-aarch64, docker_image: "quay.io/condaforge/linux-anvil-aarch64:alma9", arch: aarch64}
+          - {cell: osx-64-mpich-py312, default: false, subdir: osx-64, python: "3.12", staged_config: osx64, netgen_config: osx_64_mpimpichpython3.12.____cpython, mpi: mpich, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-64-openmpi-py312, default: false, subdir: osx-64, python: "3.12", staged_config: osx64, netgen_config: osx_64_mpiopenmpipython3.12.____cpython, mpi: openmpi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-arm64-mpich-py312, default: false, subdir: osx-arm64, python: "3.12", staged_config: osx_arm64, netgen_config: osx_arm64_mpimpichpython3.12.____cpython, mpi: mpich, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+          - {cell: osx-arm64-openmpi-py312, default: false, subdir: osx-arm64, python: "3.12", staged_config: osx_arm64, netgen_config: osx_arm64_mpiopenmpipython3.12.____cpython, mpi: openmpi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
+    uses: ./.github/workflows/gfem-channel-cell.yml
+    with:
+      enabled: ${{ (inputs.only == '' && matrix.default) || contains(format(' {0} ', inputs.only), format(' {0} ', matrix.cell)) }}
+      cell: ${{ matrix.cell }}
+      os: ${{ matrix.os }}
+      runs_on: ${{ matrix.runs_on }}
+      subdir: ${{ matrix.subdir }}
+      build_subdir: ${{ matrix.build_subdir }}
+      python: ${{ matrix.python }}
+      staged_config: ${{ matrix.staged_config }}
+      netgen_config: ${{ matrix.netgen_config }}
+      mpi: ${{ matrix.mpi }}
+      docker_image: ${{ matrix.docker_image }}
+      arch: ${{ matrix.arch }}
+
+  jaxlib:
+    name: jaxlib win-64
+    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), ' jaxlib ') }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+      - name: Build and test jaxlib from the PyPI wheels
+        shell: bash
+        run: |
+          set -ex
+          printf 'python:\n  - 3.12.* *_cpython\n  - 3.13.* *_cp313\n  - 3.14.* *_cp314\n' > jaxlib-variants.yaml
+          pixi exec --spec rattler-build==0.79.0 -- rattler-build build \
+            --recipe channel-recipes/jaxlib -m jaxlib-variants.yaml \
+            -c conda-forge --output-dir out
+          mkdir -p jaxlib-pkgs/win-64
+          cp -v out/win-64/jaxlib-*.conda jaxlib-pkgs/win-64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jaxlib-win-64
+          path: jaxlib-pkgs
+          if-no-files-found: error
+
+  gfem:
+    name: gfem noarch
+    needs: cell
+    if: ${{ always() && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' gfem ')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+      # the recipe tests run on Python 3.12 (python_min), so they need that ngsolve
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{netgen,ngsolve}-linux-64-nompi-py312'
+          path: localchan
+          merge-multiple: true
+      - name: Build and test gfem
+        shell: bash
+        run: |
+          set -ex
+          mkdir -p localchan/linux-64 localchan/noarch
+          find localchan -name '*.conda' | sort
+          pixi exec --spec rattler-index -- rattler-index fs localchan
+          pixi exec --spec rattler-build==0.79.0 -- rattler-build build \
+            --recipe recipes/gfem -c "file://$PWD/localchan" -c conda-forge --output-dir out
+          mkdir -p gfem-pkgs/noarch
+          cp -v out/noarch/gfem-*.conda gfem-pkgs/noarch/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gfem-noarch
+          path: gfem-pkgs
+          if-no-files-found: error
+
+  # what a user runs: a fresh environment from the channel's packages plus conda-forge
+  install:
+    name: install ${{ matrix.subdir }} py${{ matrix.python }}
+    needs: [cell, gfem, jaxlib]
+    if: ${{ always() && needs.gfem.result == 'success' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' install ')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        subdir: [linux-64, osx-64, win-64]
+        python: ['3.12', '3.13', '3.14']
+        include:
+          - {subdir: linux-64, runs_on: ubuntu-24.04}
+          - {subdir: osx-64, runs_on: macos-15-intel}
+          - {subdir: win-64, runs_on: windows-2022}
+    runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{netgen,ngsolve}-${{ matrix.subdir }}-nompi-py*'
+          path: localchan
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{gfem-noarch,jaxlib-${{ matrix.subdir }}}'
+          path: localchan
+          merge-multiple: true
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+      - name: Index the local channel
+        shell: bash
+        run: |
+          set -ex
+          mkdir -p localchan/noarch localchan/${{ matrix.subdir }}
+          find localchan -name '*.conda' | sort
+          pixi exec --spec rattler-index -- rattler-index fs localchan
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: gfem
+          create-args: >-
+            gfem python=${{ matrix.python }}
+          condarc: |
+            channels:
+              - file://${{ github.workspace }}/localchan
+              - conda-forge
+            channel_priority: strict
+          init-shell: bash
+          cache-environment: false
+      - name: Smoke test
+        shell: bash -el {0}
+        run: |
+          set -ex
+          micromamba list | grep -E '^ *(gfem|ngsolve|netgen|jax|jaxlib|python) '
+          python -c "import sys; assert sys.version.startswith('${{ matrix.python }}'), sys.version"
+          python -c "import ngsolve, gfem; print(ngsolve.__version__, gfem.__version__)"
+          cd recipes/gfem/tests && python test_gfem.py

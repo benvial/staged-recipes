@@ -1,13 +1,16 @@
-name: ngsolve-ci cell
+name: gfem-channel cell
 
 on:
   workflow_call:
     inputs:
-      only: {type: string, default: ''}
+      enabled: {type: boolean, required: true}
       cell: {type: string, required: true}
       os: {type: string, required: true}
       runs_on: {type: string, required: true}
       subdir: {type: string, required: true}
+      # the platform the build runs on (osx-64 for the cross-compiled osx-arm64)
+      build_subdir: {type: string, required: true}
+      python: {type: string, required: true}
       staged_config: {type: string, required: true}
       netgen_config: {type: string, required: true}
       mpi: {type: string, required: true}
@@ -16,12 +19,16 @@ on:
 
 env:
   NETGEN_REPO: benvial/netgen-feedstock
-  NETGEN_REF: netgen-6.2.2608-mpi
+  NETGEN_REF: gfem-channel
+  # Channel builds take the base build number for nompi too (no +100), so conda-forge's
+  # own builds of the same version, once published, rank above them.
+  BUILD_NUMBER_SED: "s/build_base + 100 if mpi == 'nompi' else build_base/build_base/"
+  BUILD_TAG: bn-base
 
 jobs:
   netgen:
     name: netgen ${{ inputs.cell }}
-    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
+    if: ${{ inputs.enabled }}
     runs-on: ${{ inputs.runs_on }}
     timeout-minutes: 360
     steps:
@@ -32,17 +39,21 @@ jobs:
           ref: ${{ env.NETGEN_REF }}
           path: netgen-feedstock
 
-      - name: Cache key
+      - name: Cache key and channel build number
         id: key
         shell: bash
-        run: echo "sha=$(git -C netgen-feedstock rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "sha=$(git -C netgen-feedstock rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sed -i.bak "$BUILD_NUMBER_SED" netgen-feedstock/recipe/recipe.yaml
+          grep -n "  build:" netgen-feedstock/recipe/recipe.yaml
+          rm netgen-feedstock/recipe/recipe.yaml.bak
 
       - name: Restore built netgen
         id: cache
         uses: actions/cache/restore@v4
         with:
           path: netgen-pkgs
-          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}
+          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}-${{ env.BUILD_TAG }}
 
       - name: Free disk space and add swap
         if: steps.cache.outputs.cache-hit != 'true' && inputs.os == 'linux'
@@ -85,6 +96,8 @@ jobs:
         env:
           CI: github_actions
           CONFIG: ${{ inputs.netgen_config }}
+          BUILD_PLATFORM: ${{ inputs.build_subdir }}
+          HOST_PLATFORM: ${{ inputs.subdir }}
           FEEDSTOCK_NAME: netgen-feedstock
           UPLOAD_PACKAGES: "False"
           IS_PR_BUILD: "True"
@@ -133,7 +146,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: netgen-pkgs
-          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}
+          key: netgen-${{ inputs.cell }}-${{ steps.key.outputs.sha }}-${{ env.BUILD_TAG }}
 
       - name: Upload netgen packages
         uses: actions/upload-artifact@v4
@@ -153,7 +166,7 @@ jobs:
   ngsolve:
     name: ngsolve ${{ inputs.cell }}
     needs: netgen
-    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), format(' {0} ', inputs.cell)) }}
+    if: ${{ inputs.enabled }}
     runs-on: ${{ inputs.runs_on }}
     timeout-minutes: 360
     steps:
@@ -170,9 +183,13 @@ jobs:
         shell: bash
         run: |
           set -ex
-          # only the ngsolve recipe, and only this cell's MPI variant
+          # only the ngsolve recipe, and only this cell's MPI variant and Python
           find recipes -mindepth 1 -maxdepth 1 ! -name ngsolve -exec rm -rf {} +
           printf 'mpi:\n  - %s\n' "${{ inputs.mpi }}" > recipes/ngsolve/conda_build_config.yaml
+          sed -i.bak -e 's/not match(python, "3.12.\*")/not match(python, "${{ inputs.python }}.*")/' \
+                     -e "$BUILD_NUMBER_SED" recipes/ngsolve/recipe.yaml
+          grep -n 'match(python\|  build:' recipes/ngsolve/recipe.yaml
+          rm recipes/ngsolve/recipe.yaml.bak
           # netgen goes into the local channel the staged-recipes scripts index
           case "${{ inputs.os }}" in
             linux)   bld="$PWD/build_artifacts" ;;
@@ -225,6 +242,7 @@ jobs:
         env:
           CI: azure
           CONFIG: ${{ inputs.staged_config }}
+          TARGET_ARCH: ${{ inputs.subdir == 'osx-arm64' && 'arm64' || '64' }}
           RATTLER_BUILD_COLOR: always
         run: |
           set -o pipefail
@@ -254,9 +272,9 @@ jobs:
             macos)   bld="$HOME/bld" ;;
             windows) bld="/d/bld" ;;
           esac
-          mkdir -p ngsolve-pkgs
-          cp -v "$bld/${{ inputs.subdir }}"/ngsolve-*.conda ngsolve-pkgs/ || true
-          ls -la ngsolve-pkgs
+          mkdir -p "ngsolve-pkgs/${{ inputs.subdir }}"
+          cp -v "$bld/${{ inputs.subdir }}"/ngsolve-*.conda "ngsolve-pkgs/${{ inputs.subdir }}/" || true
+          ls -laR ngsolve-pkgs
 
       - name: Upload ngsolve packages
         if: always()
