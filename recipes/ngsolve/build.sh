@@ -59,6 +59,16 @@ if [[ "${CONDA_BUILD_CROSS_COMPILATION:-}" == "1" ]]; then
     -D Python3_EXECUTABLE="${BUILD_PREFIX}/bin/python"
     -D Python3_INCLUDE_DIR="$(${BUILD_PREFIX}/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["include"])' | sed "s|${BUILD_PREFIX}|${PREFIX}|")"
   )
+  # kernel_generator writes the dense matrix kernels during the build, so it must run on
+  # the build machine: build it there (baseline flags, like the target's) and put it on
+  # PATH, where the custom command looks for it (CMake does not substitute a
+  # cross-compiled target).
+  _CXX_BUILD="${CXX_FOR_BUILD:-}"
+  if [[ -z "${_CXX_BUILD}" || ! -x "$(command -v "${_CXX_BUILD}")" ]]; then
+    if [[ "$(uname -s)" == "Darwin" ]]; then _CXX_BUILD=/usr/bin/clang++; else _CXX_BUILD=g++; fi
+  fi
+  env -u CXXFLAGS -u CPPFLAGS -u LDFLAGS "${_CXX_BUILD}" -std=c++20 -O2 \
+    -o "${BUILD_PREFIX}/bin/kernel_generator" "${SRC_DIR}/basiclinalg/generate_mat_kernels.cpp"
 else
   _CROSS_ARGS=(-D Python3_EXECUTABLE="${PYTHON}")
 fi
