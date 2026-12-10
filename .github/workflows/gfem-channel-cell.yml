@@ -187,6 +187,8 @@ jobs:
           set -ex
           # only the ngsolve recipe, and only this cell's MPI variant and Python
           find recipes -mindepth 1 -maxdepth 1 ! -name ngsolve -exec rm -rf {} +
+          # channel-only recipes (gfem job) sit outside recipes/, which build_all.py rejects
+          rm -rf channel-recipes
           printf 'mpi:\n  - %s\n' "${{ inputs.mpi }}" > recipes/ngsolve/conda_build_config.yaml
           sed -i.bak -e 's/not match(python, "3.12.\*")/not match(python, "${{ inputs.python }}.*")/' \
                      -e "$BUILD_NUMBER_SED" recipes/ngsolve/recipe.yaml
