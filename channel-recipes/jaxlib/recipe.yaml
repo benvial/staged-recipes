@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+# Interim channel only, never for conda-forge: repackages the PyPI win-64 wheel of
+# jaxlib, because conda-forge has no win-64 jaxlib. Drop it when conda-forge ships one.
+schema_version: 1
+
+context:
+  version: "0.12.1"
+
+package:
+  name: jaxlib
+  version: ${{ version }}
+
+source:
+  - if: match(python, "3.12.*")
+    then:
+      url: https://files.pythonhosted.org/packages/43/f5/edf747588459a853c673bd8697d66bea1744988cb6290e7281e7a61c4eef/jaxlib-${{ version }}-cp312-cp312-win_amd64.whl
+      sha256: f6ce9ee0fbff98d7d462d2cbc80ce965da0be9d961998200574862c0268c2253
+      file_name: jaxlib-${{ version }}-cp312-cp312-win_amd64.whl
+  - if: match(python, "3.13.*")
+    then:
+      url: https://files.pythonhosted.org/packages/a0/8c/e9691e7b93a03ad72904464d59f022cd5064bba885feef2944ea00d7d58f/jaxlib-${{ version }}-cp313-cp313-win_amd64.whl
+      sha256: 005ecb763d42e1f5e589c249c907cb7c5941da886651f60e8e9548002a674d2d
+      file_name: jaxlib-${{ version }}-cp313-cp313-win_amd64.whl
+  - if: match(python, "3.14.*")
+    then:
+      url: https://files.pythonhosted.org/packages/9e/2c/8db09a06ef8bc9333187b8d765e556480e1fe218266a3369b90fb49cbe2a/jaxlib-${{ version }}-cp314-cp314-win_amd64.whl
+      sha256: 68fb189dd56e8189171e5a85b1b368bfb9395cb4ee0073453b70f21ec8b8c5aa
+      file_name: jaxlib-${{ version }}-cp314-cp314-win_amd64.whl
+  # the license text of the jax repository, which the wheel also ships in its dist-info
+  - url: https://raw.githubusercontent.com/jax-ml/jax/jax-v${{ version }}/LICENSE
+    sha256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+    file_name: LICENSE
+
+build:
+  number: 0
+  string: cpu_py${{ python | version_to_buildstring }}h${{ hash }}_${{ build_number }}
+  skip: not win
+  script:
+    - if: match(python, "3.12.*")
+      then: ${{ PYTHON }} -m pip install jaxlib-${{ version }}-cp312-cp312-win_amd64.whl --no-deps --no-build-isolation -vv
+    - if: match(python, "3.13.*")
+      then: ${{ PYTHON }} -m pip install jaxlib-${{ version }}-cp313-cp313-win_amd64.whl --no-deps --no-build-isolation -vv
+    - if: match(python, "3.14.*")
+      then: ${{ PYTHON }} -m pip install jaxlib-${{ version }}-cp314-cp314-win_amd64.whl --no-deps --no-build-isolation -vv
+
+requirements:
+  host:
+    - python
+    - pip
+  run:
+    - python
+    - scipy >=1.14
+    - numpy >=2.0
+    - ml_dtypes >=0.5.0
+  run_constraints:
+    - jax >=${{ version }}
+
+tests:
+  - python:
+      imports:
+        - jaxlib
+      pip_check: true
+  - requirements:
+      run:
+        - python
+        - jax >=${{ version }}
+    script:
+      - python -c "import jax; print(jax.numpy.ones(3).sum())"
+
+about:
+  homepage: https://github.com/jax-ml/jax
+  repository: https://github.com/jax-ml/jax
+  documentation: https://docs.jax.dev/
+  summary: XLA library for JAX (PyPI win-64 wheel repackaged for an interim channel, not a conda-forge build)
+  license: Apache-2.0
+  license_file: LICENSE
+
+extra:
+  recipe-maintainers:
+    - benvial

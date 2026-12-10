@@ -106,10 +106,10 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           run-install: false
-      # the recipe tests run on Python 3.12 (python_min), so they need that ngsolve
+      # the recipe tests run on Python 3.12 (python_min) and the newest Python ngsolve has
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{netgen,ngsolve}-linux-64-nompi-py312'
+          pattern: '{netgen,ngsolve}-linux-64-nompi-py*'
           path: localchan
           merge-multiple: true
       - name: Build and test gfem
