@@ -16,6 +16,11 @@ on:
       only:
         description: 'space-separated job names to run (cells, "gfem", "jaxlib", "install"); empty: the channel set'
         default: ''
+  # a push only registers the workflow so it can be dispatched from this branch: every job
+  # below is skipped unless dispatched
+  push:
+    branches:
+      - gfem-channel
 
 concurrency:
   group: gfem-channel-${{ github.run_id }}
@@ -51,7 +56,7 @@ jobs:
           - {cell: osx-arm64-openmpi-py312, default: false, subdir: osx-arm64, python: "3.12", staged_config: osx_arm64, netgen_config: osx_arm64_mpiopenmpipython3.12.____cpython, mpi: openmpi, os: macos, runs_on: macos-15-intel, build_subdir: osx-64, docker_image: '', arch: ''}
     uses: ./.github/workflows/gfem-channel-cell.yml
     with:
-      enabled: ${{ (inputs.only == '' && matrix.default) || contains(format(' {0} ', inputs.only), format(' {0} ', matrix.cell)) }}
+      enabled: ${{ github.event_name == 'workflow_dispatch' && ((inputs.only == '' && matrix.default) || contains(format(' {0} ', inputs.only), format(' {0} ', matrix.cell))) }}
       cell: ${{ matrix.cell }}
       os: ${{ matrix.os }}
       runs_on: ${{ matrix.runs_on }}
@@ -66,7 +71,7 @@ jobs:
 
   jaxlib:
     name: jaxlib win-64
-    if: ${{ inputs.only == '' || contains(format(' {0} ', inputs.only), ' jaxlib ') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' jaxlib ')) }}
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -93,7 +98,7 @@ jobs:
   gfem:
     name: gfem noarch
     needs: cell
-    if: ${{ always() && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' gfem ')) }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' gfem ')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -128,7 +133,7 @@ jobs:
   install:
     name: install ${{ matrix.subdir }} py${{ matrix.python }}
     needs: [cell, gfem, jaxlib]
-    if: ${{ always() && needs.gfem.result == 'success' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' install ')) }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.gfem.result == 'success' && (inputs.only == '' || contains(format(' {0} ', inputs.only), ' install ')) }}
     strategy:
       fail-fast: false
       matrix:
