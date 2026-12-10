@@ -98,6 +98,8 @@ jobs:
           CONFIG: ${{ inputs.netgen_config }}
           BUILD_PLATFORM: ${{ inputs.build_subdir }}
           HOST_PLATFORM: ${{ inputs.subdir }}
+          # a cross-compiled package cannot run its tests on the build machine
+          EXTRA_CB_OPTIONS: ${{ inputs.subdir != inputs.build_subdir && '--test skip' || '' }}
           FEEDSTOCK_NAME: netgen-feedstock
           UPLOAD_PACKAGES: "False"
           IS_PR_BUILD: "True"
@@ -190,6 +192,9 @@ jobs:
                      -e "$BUILD_NUMBER_SED" recipes/ngsolve/recipe.yaml
           grep -n 'match(python\|  build:' recipes/ngsolve/recipe.yaml
           rm recipes/ngsolve/recipe.yaml.bak
+          # extra rattler-build arguments from RATTLER_EXTRA_ARGS (cross builds skip the tests)
+          sed -i.bak 's/subprocess.run(args + \["--variant-config", fp.name\], check=True)/subprocess.run(args + ["--variant-config", fp.name] + os.environ.get("RATTLER_EXTRA_ARGS", "").split(), check=True)/' .ci_support/build_all.py
+          grep -n "RATTLER_EXTRA_ARGS" .ci_support/build_all.py
           # netgen goes into the local channel the staged-recipes scripts index
           case "${{ inputs.os }}" in
             linux)   bld="$PWD/build_artifacts" ;;
@@ -243,6 +248,7 @@ jobs:
           CI: azure
           CONFIG: ${{ inputs.staged_config }}
           TARGET_ARCH: ${{ inputs.subdir == 'osx-arm64' && 'arm64' || '64' }}
+          RATTLER_EXTRA_ARGS: ${{ inputs.subdir != inputs.build_subdir && '--test skip' || '' }}
           RATTLER_BUILD_COLOR: always
         run: |
           set -o pipefail
