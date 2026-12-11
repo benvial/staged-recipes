@@ -242,6 +242,8 @@ jobs:
         shell: bash -el {0}
         env:
           OMPI_MCA_rmaps_base_oversubscribe: '1'
+          # some runners expose an RDMA device UCX cannot open; one host needs no network fabric
+          UCX_TLS: self,sm,tcp
         run: |
           set -ex
           micromamba list | grep -E '^ *(gfem|ngsolve|netgen|mpi4py|mpich|openmpi|python) '
