@@ -13,7 +13,7 @@ on:
         required: true
       channel:
         description: 'prefix.dev channel reference (as shown on the channel page)'
-        default: 'gfem'
+        default: 'benvial/gfem'
       dry_run:
         description: 'list what would be uploaded, upload nothing'
         type: boolean
