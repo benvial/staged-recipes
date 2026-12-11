@@ -96,13 +96,12 @@ jobs:
           SKIP_EXISTING: ${{ inputs.skip_existing }}
         run: |
           set -euo pipefail
-          args=(upload prefix --channel "$CHANNEL")
-          [ "$SKIP_EXISTING" = true ] && args+=(--skip-existing)
-          pixi exec --spec rattler-build==0.79.0 -- rattler-build upload prefix --help > /dev/null
-          while read -r pkg; do
-            if [ "$DRY_RUN" = true ]; then
-              echo "dry run: rattler-build ${args[*]} $pkg"
-            else
-              pixi exec --spec rattler-build==0.79.0 -- rattler-build "${args[@]}" "$pkg"
-            fi
-          done < packages.txt
+          mapfile -t pkgs < packages.txt
+          args=(upload prefix -v --log-style plain --channel "$CHANNEL")
+          if [ "$SKIP_EXISTING" = true ]; then args+=(--skip-existing); fi
+          echo "rattler-build ${args[*]} (${#pkgs[@]} packages)"
+          if [ "$DRY_RUN" = true ]; then
+            printf 'dry run: %s\n' "${pkgs[@]}"
+          else
+            pixi exec --spec rattler-build==0.79.0 -- rattler-build "${args[@]}" "${pkgs[@]}" < /dev/null 2>&1
+          fi
