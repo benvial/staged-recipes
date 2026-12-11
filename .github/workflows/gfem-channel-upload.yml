@@ -62,24 +62,33 @@ jobs:
           mkdir dl
           # package artifacts only, not the build logs
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -D dl \
-            -p 'netgen-*-nompi-py*' -p 'ngsolve-*-nompi-py*' -p 'gfem-noarch' -p 'jaxlib-win-64'
+            -p 'netgen-*-nompi-py*' -p 'ngsolve-*-nompi-py*' \
+            -p 'netgen-linux-64-mpich-py*' -p 'ngsolve-linux-64-mpich-py*' \
+            -p 'netgen-linux-64-openmpi-py*' -p 'ngsolve-linux-64-openmpi-py*' \
+            -p 'gfem-noarch' -p 'jaxlib-win-64'
           rm -rf dl/netgen-log-* dl/ngsolve-log-*
           find dl -type f | sort
 
       - name: Select the channel packages
         run: |
           set -euo pipefail
-          # nompi netgen/ngsolve builds, gfem, jaxlib; nothing else
-          find dl -type f \( -name 'netgen-*-nompi_py*.conda' \
-                          -o -name 'ngsolve-*-nompi_py*.conda' -o -name 'gfem-*.conda' -o -name 'jaxlib-*.conda' \) \
+          # nompi netgen/ngsolve builds, linux-64 mpich/openmpi builds, gfem, jaxlib; nothing else
+          find dl -type f \( -name 'netgen-*-nompi_py*.conda' -o -name 'ngsolve-*-nompi_py*.conda' \
+                          -o -path '*/linux-64/netgen-*-mpi_mpich_py*.conda' -o -path '*/linux-64/ngsolve-*-mpi_mpich_py*.conda' \
+                          -o -path '*/linux-64/netgen-*-mpi_openmpi_py*.conda' -o -path '*/linux-64/ngsolve-*-mpi_openmpi_py*.conda' \
+                          -o -name 'gfem-*.conda' -o -name 'jaxlib-*.conda' \) \
             | sort > packages.txt
           cat packages.txt
+          expect() {  # subdir package variant
+            n=$(grep -c "/$1/$2-[0-9.]*-$3_py" packages.txt || true)
+            echo "$1 $2 $3: $n"
+            [ "$n" -eq 3 ] || { echo "::error::expected 3 $2 $3 packages (Python 3.12-3.14) for $1, found $n"; exit 1; }
+          }
           for sub in linux-64 osx-64 osx-arm64 win-64; do
-            for pkg in netgen ngsolve; do
-              n=$(grep -c "/$sub/$pkg-" packages.txt || true)
-              echo "$sub $pkg: $n"
-              [ "$n" -eq 3 ] || { echo "::error::expected 3 $pkg packages (Python 3.12-3.14) for $sub, found $n"; exit 1; }
-            done
+            for pkg in netgen ngsolve; do expect "$sub" "$pkg" nompi; done
+          done
+          for mpi in mpich openmpi; do
+            for pkg in netgen ngsolve; do expect linux-64 "$pkg" "mpi_$mpi"; done
           done
           [ "$(grep -c '/noarch/gfem-' packages.txt)" -eq 1 ] || { echo "::error::expected one gfem package"; exit 1; }
           [ "$(grep -c '/win-64/jaxlib-' packages.txt)" -eq 3 ] || { echo "::error::expected 3 jaxlib packages"; exit 1; }
