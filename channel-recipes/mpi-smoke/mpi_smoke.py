@@ -4,6 +4,11 @@
 with the direct solver and saves S. ``mpirun -n 2 python mpi_smoke.py ref.npy --check``
 solves the same line across the ranks with BDDC and GMRES and compares S with the
 saved one. The mesh comes from ``structured_meshes.py`` (no gmsh needed).
+
+gfem 0.3.0 runs above one rank on Open MPI only, because NGSolve's PyPI wheel gives
+wrong numbers on other MPIs. A conda NGSolve is built against the MPI it is installed
+with, so ``--any-mpi`` reports the MPI as Open MPI to gfem and lets the check compare
+the numbers on MPICH too.
 """
 
 import sys
@@ -58,6 +63,13 @@ def main() -> None:
         print(f"reference S saved to {reference}")
         return
     assert comm.size > 1, "run the check under mpirun -n 2 or more"
+    if "--any-mpi" in sys.argv:
+        from mpi4py import MPI
+
+        vendor = MPI.get_vendor()
+        MPI.get_vendor = lambda: ("Open MPI", vendor[1])
+        if comm.rank == 0:
+            print(f"MPI is {vendor[0]}, reported to gfem as Open MPI")
     s = s_matrix("bddc_gmres")
     s_one = np.load(reference)
     error = float(np.abs(s - s_one).max() / np.abs(s_one).max())

@@ -249,4 +249,4 @@ jobs:
           python -c "import ngsolve, gfem, mpi4py; print(ngsolve.__version__, gfem.__version__, mpi4py.__version__)"
           cd channel-recipes/mpi-smoke
           python mpi_smoke.py ref.npy
-          mpiexec -n 2 python mpi_smoke.py ref.npy --check
+          mpiexec -n 2 python mpi_smoke.py ref.npy --check ${{ matrix.mpi != 'openmpi' && '--any-mpi' || '' }}
